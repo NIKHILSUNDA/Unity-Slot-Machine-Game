@@ -72,7 +72,7 @@ namespace SlotGame.Core
             if (shortcuts != null)
             {
                 shortcuts.Spin += HandleSpinClicked; shortcuts.BetUp += IncreaseBet; shortcuts.BetDown += DecreaseBet;
-                shortcuts.ToggleMute += ToggleMute; shortcuts.TogglePaytable += OpenPaytable;
+                shortcuts.ToggleMute += ToggleMute; shortcuts.TogglePaytable += OpenPaytable; shortcuts.Cancel += ui.CloseModals;
             }
         }
 
@@ -95,7 +95,7 @@ namespace SlotGame.Core
             if (shortcuts != null)
             {
                 shortcuts.Spin -= HandleSpinClicked; shortcuts.BetUp -= IncreaseBet; shortcuts.BetDown -= DecreaseBet;
-                shortcuts.ToggleMute -= ToggleMute; shortcuts.TogglePaytable -= OpenPaytable;
+                shortcuts.ToggleMute -= ToggleMute; shortcuts.TogglePaytable -= OpenPaytable; shortcuts.Cancel -= ui.CloseModals;
             }
         }
 
@@ -121,7 +121,7 @@ namespace SlotGame.Core
         public bool RequestSpin()
         {
             if (State != GameState.Idle || machine.IsSpinning) return false; // prevents overlapping spins
-            if (ui.IsPaytableOpen) return false;
+            if (ui.IsModalOpen) return false; // popups block play
 
             if (!balance.TrySpend(CurrentBet))
             {

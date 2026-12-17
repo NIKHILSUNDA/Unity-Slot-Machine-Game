@@ -60,6 +60,16 @@ namespace SlotGame.UI
 
         public bool IsPaytableOpen => paytablePanel != null && paytablePanel.IsOpen;
 
+        /// <summary>True while any popup (paytable or confirmation) is blocking the game.</summary>
+        public bool IsModalOpen => IsPaytableOpen || (confirmPopup != null && confirmPopup.activeSelf);
+
+        /// <summary>Closes any open popup (Esc key).</summary>
+        public void CloseModals()
+        {
+            if (paytablePanel != null) paytablePanel.Hide();
+            HideConfirm();
+        }
+
         private void Awake()
         {
             Bind(spinButton, () => SpinClicked?.Invoke());
