@@ -1,0 +1,9 @@
+{
+  "name": "SlotGame.Runtime",
+  "rootNamespace": "SlotGame",
+  "references": [ "UnityEngine.UI" ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true
+}

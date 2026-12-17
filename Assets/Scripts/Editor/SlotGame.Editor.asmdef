@@ -1,0 +1,8 @@
+{
+  "name": "SlotGame.Editor",
+  "rootNamespace": "SlotGame.Editor",
+  "references": [ "SlotGame.Runtime", "UnityEngine.UI" ],
+  "includePlatforms": [ "Editor" ],
+  "excludePlatforms": [],
+  "autoReferenced": false
+}
