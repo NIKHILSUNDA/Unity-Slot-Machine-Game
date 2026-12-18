@@ -1,7 +1,7 @@
 {
   "name": "SlotGame.Tests.EditMode",
   "rootNamespace": "SlotGame.Tests",
-  "references": [ "SlotGame.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner" ],
+  "references": [ "SlotGame.Runtime", "UnityEngine.UI", "UnityEngine.TestRunner", "UnityEditor.TestRunner" ],
   "includePlatforms": [ "Editor" ],
   "excludePlatforms": [],
   "overrideReferences": true,
