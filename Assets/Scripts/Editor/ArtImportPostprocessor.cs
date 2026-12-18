@@ -11,12 +11,12 @@ namespace SlotGame.Editor
     /// </summary>
     public sealed class ArtImportPostprocessor : AssetPostprocessor
     {
-        private const string ArtRoot = "Assets/Art/";
+        private static readonly string[] SpriteRoots = { "Assets/Art/", "Assets/UI/" };
         private static readonly string[] PixelArtFolders = { "Assets/Art/Machine/", "Assets/Art/Symbols/" };
 
         private void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(ArtRoot) || assetPath.EndsWith(".gif")) return;
+            if (!IsSpriteAsset(assetPath)) return;
 
             var importer = (TextureImporter)assetImporter;
             importer.textureType = TextureImporterType.Sprite;
@@ -28,6 +28,14 @@ namespace SlotGame.Editor
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.filterMode = IsPixelArt(assetPath) ? FilterMode.Point : FilterMode.Bilinear;
+        }
+
+        private static bool IsSpriteAsset(string path)
+        {
+            if (path.EndsWith(".gif")) return false;
+            foreach (var root in SpriteRoots)
+                if (path.StartsWith(root)) return true;
+            return false;
         }
 
         private static bool IsPixelArt(string path)

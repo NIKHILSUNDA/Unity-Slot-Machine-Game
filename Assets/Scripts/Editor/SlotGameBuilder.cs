@@ -24,6 +24,7 @@ namespace SlotGame.Editor
     {
         public const string ScenePath = "Assets/Scenes/Main.unity";
         private const string ArtRoot = "Assets/Art/";
+        private const string UiRoot = "Assets/UI/";
         private const string SettingsRoot = "Assets/Settings/";
 
         private static readonly Color Gold = new Color(1f, 0.82f, 0.3f);
@@ -31,14 +32,34 @@ namespace SlotGame.Editor
         private static Font font;
 
         [MenuItem("Slot Game/Build Scene and Assets")]
+        public static void BuildAllMenu()
+        {
+            if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Rebuild scene?",
+                    "Main.unity already exists. Rebuilding replaces the scene (symbol and config assets keep their current values).",
+                    "Rebuild", "Cancel"))
+                return;
+            BuildAll();
+        }
+
+        [MenuItem("Slot Game/Reset Symbol Settings to Defaults")]
+        public static void ResetSymbolDefaults()
+        {
+            EnsureFolder("Assets/Settings"); EnsureFolder("Assets/Settings/Symbols");
+            ForceReimportArt();
+            CreateSymbols(overwriteExisting: true);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[SlotGame] Symbol weights and payouts reset to defaults.");
+        }
+
+        /// <summary>Generates symbols, config, cell prefab and the Main scene. Existing symbol/config assets are NOT overwritten.</summary>
         public static void BuildAll()
         {
             ForceReimportArt();
+            EnsureFolder("Assets/Settings"); EnsureFolder("Assets/Settings/Symbols"); EnsureFolder("Assets/Prefabs"); EnsureFolder("Assets/Scenes");
             font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/DejaVuSansCondensed-Bold.ttf");
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            Directory.CreateDirectory(SettingsRoot + "Symbols");
-            var symbols = CreateSymbols();
+            var symbols = CreateSymbols(overwriteExisting: false);
             var config = LoadOrCreate<GameConfig>(SettingsRoot + "GameConfig.asset");
             var cellPrefab = CreateCellPrefab();
 
@@ -57,21 +78,21 @@ namespace SlotGame.Editor
         private static void ForceReimportArt()
         {
             // The sprite import rules live in an AssetPostprocessor; re-import so they apply even on a fresh clone.
-            foreach (var guid in AssetDatabase.FindAssets("t:Texture", new[] { "Assets/Art" }))
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture", new[] { "Assets/Art", "Assets/UI" }))
                 AssetDatabase.ImportAsset(AssetDatabase.GUIDToAssetPath(guid), ImportAssetOptions.ForceUpdate);
         }
 
-        private static SlotSymbolData[] CreateSymbols()
+        private static SlotSymbolData[] CreateSymbols(bool overwriteExisting)
         {
             // name, sprite file, weight, payout multiplier, wild
-            // Weights/payouts give a theoretical RTP of ~94.9% (verified by RtpCalculator and the unit tests).
+            // Weights/payouts give a theoretical RTP of ~96.2% (exact enumeration by RtpCalculator; asserted in the unit tests).
             var defs = new (string name, string file, int weight, int payout, bool wild)[]
             {
                 ("Cherry", "cherry", 30, 3, false),
                 ("Bell",   "bell",   24, 5, false),
                 ("Bar",    "bar",    20, 10, false),
                 ("Seven",  "seven",  12, 20, false),
-                ("Wild",   "wild",    4, 50, true),
+                ("Wild",   "wild",    4, 200, true), // jackpot: must exceed best non-jackpot line (Seven + 2 Wild = x80)
             };
 
             var result = new SlotSymbolData[defs.Length];
@@ -151,7 +172,7 @@ namespace SlotGame.Editor
             var maxBet = MakeGoldButton(root, "MaxBetButton", "MAX BET", new Vector2(790f, -300f), new Vector2(260f, 90f), 34, out _);
             var paytable = MakeGoldButton(root, "PaytableButton", "PAYTABLE", new Vector2(-745f, 250f), new Vector2(260f, 90f), 32, out _);
             var auto = MakeGoldButton(root, "AutoButton", "AUTO", new Vector2(-780f, 135f), new Vector2(170f, 90f), 30, out Text autoLabel);
-            var autoCount = MakeGoldButton(root, "AutoCountButton", "x5", new Vector2(-640f, 135f), new Vector2(110f, 90f), 30, out Text autoCountLabel);
+            var autoCount = MakeGoldButton(root, "AutoCountButton", "x5", new Vector2(-630f, 135f), new Vector2(110f, 90f), 30, out Text autoCountLabel);
             var mute = MakeGoldButton(root, "MuteButton", "SOUND ON", new Vector2(-745f, 20f), new Vector2(260f, 90f), 28, out Text muteLabel);
             var reset = MakeGoldButton(root, "ResetButton", "RESET", new Vector2(-745f, -95f), new Vector2(260f, 90f), 32, out _);
 
@@ -227,6 +248,7 @@ namespace SlotGame.Editor
             hit.color = new Color(1f, 1f, 1f, 0.004f);
             var hitButton = hit.gameObject.AddComponent<Button>();
             hitButton.transition = Selectable.Transition.None;
+            hitButton.navigation = new Navigation { mode = Navigation.Mode.None };
             hitButton.targetGraphic = hit;
             leverView = leverRoot.gameObject.AddComponent<LeverView>();
             SetObj(leverView, "idleLever", idle); SetObj(leverView, "pulledLever", pulled); SetObj(leverView, "clickArea", hitButton);
@@ -236,7 +258,6 @@ namespace SlotGame.Editor
             SetArray(controller, "symbols", symbols);
             SetObj(controller, "config", config);
 
-            foreach (var reel in reels) SetFloat(reel, "symbolSpacing", 84f);
             return controller;
         }
 
@@ -250,7 +271,7 @@ namespace SlotGame.Editor
             foreach (var (field, file) in new[] {
                 ("click", "click"), ("lever", "lever"), ("spinLoop", "spin_loop"), ("reelStop", "reel_stop"),
                 ("winSmall", "win_small"), ("winBig", "win_big"), ("lose", "lose"), ("coin", "coin"), ("error", "error") })
-                SetObj(manager, field, AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/Sfx/{file}.wav"));
+                SetObj(manager, field, AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Sounds/{file}.wav"));
             return manager;
         }
 
@@ -355,6 +376,7 @@ namespace SlotGame.Editor
             image.sprite = normal; image.preserveAspect = false;
             var button = go.GetComponent<Button>();
             button.targetGraphic = image;
+            button.navigation = new Navigation { mode = Navigation.Mode.None }; // no keyboard/gamepad focus: keeps Space/Enter for our shortcuts
             button.transition = Selectable.Transition.SpriteSwap;
             button.spriteState = new SpriteState { highlightedSprite = hover, selectedSprite = normal, pressedSprite = pressed, disabledSprite = disabled };
             return button;
@@ -396,9 +418,19 @@ namespace SlotGame.Editor
 
         private static Sprite Art(string relativePath)
         {
-            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtRoot + relativePath);
-            if (sprite == null) Debug.LogError("[SlotGame] Missing sprite: " + ArtRoot + relativePath);
+            // Buttons and popup frames live in Assets/UI; everything else in Assets/Art.
+            string root = relativePath.StartsWith("Buttons/") || relativePath.StartsWith("Popup/") ? UiRoot : ArtRoot;
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(root + relativePath);
+            if (sprite == null) Debug.LogError("[SlotGame] Missing sprite: " + root + relativePath);
             return sprite;
+        }
+
+        /// <summary>Creates a project folder through the AssetDatabase (System.IO folders are not registered until a refresh).</summary>
+        private static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
         }
 
         private static T LoadOrCreate<T>(string path) where T : ScriptableObject
@@ -457,7 +489,7 @@ namespace SlotGame.Editor
         {
             EditorApplication.delayCall += () =>
             {
-                if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+                if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating || Application.isBatchMode) return;
                 if (File.Exists(SlotGameBuilder.ScenePath) || SessionState.GetBool("SlotGame.BootstrapRan", false)) return;
                 SessionState.SetBool("SlotGame.BootstrapRan", true);
                 SlotGameBuilder.BuildAll();
