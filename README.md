@@ -1,90 +1,81 @@
 # Jackpot Slot Machine (Unity 2D)
 
-A 3-reel 2D slot machine built in Unity for the Underpin Technology Unity assignment. It uses the supplied cabinet, symbol, button and popup art, adds a Wild symbol, win multipliers, auto-spin, a paytable and reset, and is structured as a small, testable C# codebase.
+A 3-reel 2D slot machine for the Underpin Technology Unity assignment, built on the supplied cabinet, symbol, button and popup art.
 
-> **Status, read this first.** The game code, scene builder and unit tests are written and the pure game maths is verified (see [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md)). The Unity-side code (reels, UI, scene generation) was **written without access to a Unity Editor and has not been compiled or played yet**, and `Build/WebGL/` does **not** contain a build yet. Section 10 gives the exact one-time steps to produce it.
+> **Current status (please read).** The game code, scene generator and unit tests are written. The pure game rules are tested (27 tests executed, see below), but the Unity-side code **has not been opened in the Unity Editor yet**: it is uncompiled and un-played. There is **no WebGL build in `Build/WebGL/` yet** and **no committed scene or `.meta` files yet**. Section 7 and 8 list the exact steps that produce them.
 
-## 1. Game overview
-Pull the lever (or press **SPIN**) to spin three reels. The reels accelerate, cruise, then stop one after another with a small mechanical bounce. If the symbols on the payline match, you win `bet x symbol multiplier`.
+## 1. Overview
+Pull the lever (or press SPIN). Three reels accelerate, cruise, then stop one after another with a small bounce. Matching symbols on the payline win `bet x multiplier`.
 
 ## 2. Features
-- 3 independent reels, staggered stops, smooth acceleration/deceleration, exact symbol alignment
-- Outcome decided first by a weighted RNG; reels animate *to* that result (display always equals outcome)
-- Balance, selectable bet (10 / 50 / 100 G, as in the design reference), win display
-- Bet deducted on spin, insufficient-balance handling, out-of-credits restart prompt
-- Win highlighting (pulsing symbols), small-win and big-win celebrations with coin/sparkle confetti
-- Generated sound effects: lever, spin loop, reel stops, win/big win, lose, coins, button clicks, error
-- Responsive layout that letterboxes the 1920x1080 design to any window size
-- Bonus: Wild symbol, win multiplier, auto-spin (5/10/25), paytable, reset, mute, keyboard shortcuts
+- 3 independent reels, staggered left-to-right stops, smooth acceleration and deceleration, exact alignment
+- Outcome decided first by a weighted RNG (`SlotRNG`); reels are then animated to land on it
+- Decorative filler symbols use the same weights but a separate RNG instance and random source
+- Balance, selectable bet (10 / 50 / 100 G), win display, insufficient-balance handling, out-of-credits prompt
+- Win highlighting, small and big win celebrations, sound effects, button feedback
 
-## 3. How to play / controls
+## 3. Controls
 | Action | Mouse / touch | Keyboard |
 |---|---|---|
-| Spin | SPIN button or click the lever | Space / Enter |
-| Change bet | arrows on the BET panel, MAX BET | Up / Down (or Left / Right) |
-| Auto-spin | `xN` picks 5/10/25, AUTO starts and stops | - |
-| Paytable | PAYTABLE | P (Esc closes) |
-| Sound | SOUND button | M |
+| Spin | SPIN button or lever | Space / Enter |
+| Bet | arrows, MAX BET | Up / Down |
+| Auto-spin | `xN` cycles 5/10/25, AUTO starts/stops | - |
+| Paytable | PAYTABLE (not available during auto-spin) | P, Esc closes |
+| Sound | SOUND | M |
 | Reset | RESET then YES | - |
 
-## 4. Winning and payout rules
-The payline is the middle row. Three matching symbols win; a **Wild substitutes for any symbol**.
+## 4. Payout rules
+The payline is the middle row. Three matching symbols win; **Wild substitutes for any symbol**.
 
-| Symbol | Weight | 3-of-a-kind pays |
+| Symbol | Weight | 3 of a kind |
 |---|---|---|
 | Cherry | 30 | x3 |
 | Bell | 24 | x5 |
 | BAR | 20 | x10 |
 | Seven | 12 | x20 |
-| Wild (jackpot) | 4 | x50 |
+| Wild | 4 | x200 (all three Wild = jackpot) |
 
-- Each Wild inside a winning line **doubles** the win (2 Wilds = x4). Three Wilds pay the jackpot value without stacking.
-- A win of x20 the bet or more triggers the **Big Win** celebration.
-- Exact theoretical figures (computed by `RtpCalculator`, asserted by a unit test): **hit rate 10.8%, return-to-player 94.89%**.
+Each Wild inside a winning line doubles the win (Seven + 1 Wild = x40, Seven + 2 Wild = x80). The best non-jackpot line is therefore x80, and the triple-Wild jackpot (x200) is strictly higher; a unit test enforces this. A win of x20 or more shows the Big Win celebration.
+
+Theoretical figures from exact enumeration of all 125 combinations (`RtpCalculator`): hit rate 10.84%, RTP 96.20%. These are calculated values, not measured in a running game.
 
 ## 5. Architecture
-```
-GameManager (flow) --- UIManager (view, events only)
-   |  \                     WinCelebration, PaytablePanel, ConfettiBurst, LeverView, ButtonFeedback
-   |   +-- AutoSpinController (via IAutoSpinHost)
-   +-- SlotMachineController --- ReelController x3 --- SlotSymbol (pooled views)
-   |        +-- SlotRNG (IRandomSource)      <- decides outcome, no visuals
-   |        +-- WinEvaluator (pure)
-   +-- PayoutManager (pure), PlayerBalance, AudioManager, GameConfig / SlotSymbolData (ScriptableObjects)
-```
-Key decisions: RNG, win evaluation, payouts and balance are plain C# with no visual dependencies (unit-tested). The UI raises events and contains no rules. Symbols and tuning live in ScriptableObjects. There are no per-frame `Update` loops except an optional keyboard poll; reels and effects run in coroutines that exist only while active. Reel cells are pooled (7 per reel), nothing is allocated while spinning.
+`GameManager` (flow) drives `SpinSession` (pure rules: state machine, bet, balance, payout), `SlotMachineController` (-> 3 `ReelController`, `SlotRNG`, `WinEvaluator`), `UIManager` (view only, raises events), `AudioManager`, `AutoSpinController`. Symbols and tuning live in ScriptableObjects (`SlotSymbolData`, `GameConfig`). No per-frame polling except `KeyboardShortcuts`.
 
 ## 6. Folder structure
 ```
-Assets/
-  Art/ (Background, Machine, Symbols, Buttons, Popup, Effects)   Audio/Sfx   Fonts   Prefabs   Scenes   Settings   UI   Animations   Materials
-  Scripts/ Core (GameManager, GameConfig)  Gameplay (reels, RNG, win logic)  UI  Systems (balance, payout, audio, auto-spin)  Editor (scene + build tooling)
-  Tests/EditMode (logic tests)
-Build/WebGL        .github/workflows/webgl-build.yml        docs/
+Assets/ Scripts/{Core,Gameplay,UI,Systems,Editor}  Prefabs  Scenes  Animations  UI (buttons, popup)  Sounds  Art  Fonts  Settings  Tests/EditMode
+Build/WebGL   docs/   .github/workflows/
 ```
-`Animations/`, `Materials/` and `UI/` are present for structure; motion is code-driven, and UI art lives in `Art/`.
+`Animations/` and `Materials/` are intentionally empty: all motion is code-driven, so there are no animation clips. `Prefabs/`, `Scenes/` and `Settings/` are filled when the scene is generated.
 
-## 7. Open the project
-1. Unity Hub -> Add -> select this folder. Editor **2022.3 LTS** (project file says 2022.3.62f1; newer versions will offer to upgrade). Add the **WebGL Build Support** module.
-2. On first open the project generates the symbol assets, prefab and `Assets/Scenes/Main.unity` automatically. If that does not happen: menu **Slot Game > Build Scene and Assets**.
-3. Open `Main.unity` and press Play.
-4. Run the tests: Window > General > Test Runner > EditMode.
+## 7. Open the project (Windows)
+1. Install **Unity Hub** and **Unity 2022.3 LTS** (project file: 2022.3.62f1) with the **WebGL Build Support** module.
+2. Unity Hub -> Add -> this folder. Wait for the first import.
+3. The project generates the symbol assets, the `SlotSymbol` prefab and `Assets/Scenes/Main.unity` automatically on first open. If it does not, run **Slot Game > Build Scene and Assets**. Fix any compile errors the Console reports.
+4. Open `Assets/Scenes/Main.unity`, press Play.
+5. Run tests: Window > General > Test Runner > EditMode > Run All.
+6. QA helper (Play Mode): **Slot Game > Debug > Force Next Spin ...** forces a chosen result for the next spin.
+7. Commit the generated `.meta` files, `Main.unity`, prefab and `Assets/Settings` (do not delete `.meta` files).
 
-## 8. WebGL build and running it
-Build: menu **Slot Game > Build WebGL** (or `Unity -batchmode -quit -projectPath . -buildTarget WebGL -executeMethod SlotGame.Editor.BuildScript.BuildWebGL`). Output: `Build/WebGL/`.
-Run: browsers block WebGL from `file://`, so serve the folder: `cd Build/WebGL && python3 -m http.server 8000` then open http://localhost:8000. Compression is disabled so any static host works. A GitHub Actions workflow (`.github/workflows/webgl-build.yml`) can build and publish to GitHub Pages once Unity license secrets are added.
+## 8. WebGL build (Windows)
+In Unity: **Slot Game > Build WebGL**, or from PowerShell:
+```
+& "C:\Program Files\Unity\Hub\Editor\2022.3.62f1\Editor\Unity.exe" -batchmode -quit -projectPath . -buildTarget WebGL -executeMethod SlotGame.Editor.BuildScript.BuildWebGL -logFile build.log
+```
+Output: `Build/WebGL/` (`index.html`, `Build/*.loader.js`, `.data`, `.framework.js`, `.wasm`). Test it locally from `Build\WebGL`: `py -m http.server 8000`, open http://localhost:8000. A GitHub Actions workflow (`.github/workflows/webgl-build.yml`, branch `main`) can build and publish to GitHub Pages after adding Unity license secrets; it has not been run.
 
 ## 9. Bonus features
-Wild symbol (original art in the supplied palette, since none was provided), per-Wild win multiplier, small and big win celebrations, auto-spin with limited spins, paytable, reset, mute, keyboard shortcuts, lever interaction.
+Wild symbol (original art; none was supplied), Wild win multiplier, auto-spin, paytable, reset, mute, small and big win celebrations, lever interaction, keyboard shortcuts.
 
-## 10. Thought process
-Outcome-first design makes "what you see is what was generated" true by construction: `SlotRNG` picks the three payline symbols, then each reel is pinned to land on its target. Reel motion uses a virtual infinite strip; the stop is an ease-out with an integer end position, so alignment is exact at any frame rate (checked in a simulation). Payouts were tuned by enumerating all 125 combinations to land near 95% RTP instead of guessing.
+## 10. Development approach
+Outcome-first: the RNG decides the line, the reel strip pins that symbol a few cells ahead and lands on an integer position, so the picture always equals the result. Rules are Unity-free so they can be tested. Payouts were tuned by enumerating every combination.
 
-## 11. Assets and credits
-Cabinet, lever, reels, symbols, HUD panel, buttons and popup frame are the supplied official assets (renamed, content unchanged; blank gold buttons are derived from the supplied YES/NO buttons with the label removed). Wild symbol, glow/coin/sparkle sprites and all sound effects are original and generated for this project. Font: DejaVu Sans Condensed Bold (free licence, `Assets/Fonts/DejaVu-LICENSE.txt`).
+## 11. Assets
+Cabinet, lever, reels, symbols, HUD panel, buttons and popup are the supplied assets (renamed, unchanged; blank gold buttons derived from the supplied YES/NO buttons). Wild symbol, effect sprites and sound effects are original. Font: DejaVu Sans Condensed Bold (free licence in `Assets/Fonts`).
 
 ## 12. Known limitations
-- Not yet compiled/played in Unity, and no WebGL build is committed (see status above).
-- Scene is generated by an editor script rather than hand-authored, so it needs that script run once on a fresh clone.
-- Only 4 symbols were supplied; the Wild is the only additional symbol. No dedicated "Bonus/Scatter" symbol.
-- Single payline (middle row). Portrait phones are letterboxed rather than re-laid-out. Keyboard shortcuts need the legacy Input Manager.
+- Not yet compiled or played in Unity; no WebGL build, scene or `.meta` files committed yet (steps above).
+- Single payline, 4 supplied symbols plus Wild. Portrait screens are letterboxed.
+- Keyboard shortcuts need the legacy Input Manager (default in 2022.3).
+- Layout was checked only with a 2D mock-up, not a real screenshot.
