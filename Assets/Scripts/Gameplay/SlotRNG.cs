@@ -24,6 +24,14 @@ namespace SlotGame.Gameplay
         public int Range(int minInclusive, int maxExclusive) => UnityEngine.Random.Range(minInclusive, maxExclusive);
     }
 
+    /// <summary>Independent System.Random-backed source. Used for decorative reel filler so it can never consume or influence the outcome stream.</summary>
+    public sealed class SystemRandomSource : IRandomSource
+    {
+        private readonly System.Random random;
+        public SystemRandomSource(int seed) { random = new System.Random(seed); }
+        public int Range(int minInclusive, int maxExclusive) => random.Next(minInclusive, maxExclusive);
+    }
+
     /// <summary>
     /// Decides the outcome of a spin BEFORE any animation starts. The reels are then told where to land, so
     /// what the player sees is always exactly what was generated. Each reel is an independent weighted draw.

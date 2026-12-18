@@ -19,21 +19,42 @@ namespace SlotGame.UI
         [SerializeField] private Color bigWinColor = new Color(1f, 0.45f, 0.2f);
 
         private Coroutine routine;
+        private Coroutine burstRoutine;
 
-        private void Awake() => HideImmediate();
+        // NOTE: this component lives on the banner object itself. The banner is hidden with CanvasGroup alpha only
+        // and the GameObject always stays active, because StartCoroutine on an inactive GameObject fails.
+        private void Awake() => ApplyHidden();
 
         /// <summary>Shows the banner and hides it again after <paramref name="duration"/> seconds.</summary>
         public void Show(int amount, WinTier tier, string detail, float duration)
         {
             if (tier == WinTier.None) return;
+            if (!isActiveAndEnabled)
+            {
+                Debug.LogWarning("WinCelebration.Show called while the banner object is inactive; ignoring.", this);
+                return;
+            }
             if (routine != null) StopCoroutine(routine);
+            if (burstRoutine != null) { StopCoroutine(burstRoutine); burstRoutine = null; }
             routine = StartCoroutine(ShowRoutine(amount, tier, detail, duration));
         }
+
+        public bool IsShowing => routine != null;
 
         public void HideImmediate()
         {
             if (routine != null) { StopCoroutine(routine); routine = null; }
-            if (bannerGroup != null) { bannerGroup.alpha = 0f; bannerGroup.gameObject.SetActive(false); }
+            if (burstRoutine != null) { StopCoroutine(burstRoutine); burstRoutine = null; }
+            ApplyHidden();
+        }
+
+        private void ApplyHidden()
+        {
+            if (bannerGroup == null) return;
+            bannerGroup.alpha = 0f;
+            bannerGroup.blocksRaycasts = false;
+            bannerGroup.interactable = false;
+            if (bannerRect != null) bannerRect.localScale = Vector3.one;
         }
 
         private IEnumerator ShowRoutine(int amount, WinTier tier, string detail, float duration)
@@ -43,12 +64,12 @@ namespace SlotGame.UI
             titleText.color = big ? bigWinColor : smallWinColor;
             detailText.text = detail;
             amountText.text = amount.ToString("N0") + " G";
-            bannerGroup.gameObject.SetActive(true);
+            bannerGroup.alpha = 0f;
 
             // Confetti: one burst for a small win, three escalating bursts for a big win.
             Vector2 origin = new Vector2(0f, -120f);
             confetti.Emit(big ? 70 : 28, origin, big ? 1500f : 1000f);
-            if (big) StartCoroutine(ExtraBursts(origin));
+            if (big) burstRoutine = StartCoroutine(ExtraBursts(origin));
 
             // Pop-in: overshoot scale + fade.
             float t = 0f;
@@ -87,7 +108,8 @@ namespace SlotGame.UI
                 bannerGroup.alpha = 1f - t / 0.3f;
                 yield return null;
             }
-            HideImmediate();
+            routine = null;
+            ApplyHidden();
         }
 
         private IEnumerator ExtraBursts(Vector2 origin)
@@ -98,6 +120,7 @@ namespace SlotGame.UI
                 confetti.Emit(60, origin + new Vector2(Random.Range(-300f, 300f), 0f), 1400f);
                 if (AudioManager.Instance != null) AudioManager.Instance.PlayCoin();
             }
+            burstRoutine = null;
         }
     }
 }

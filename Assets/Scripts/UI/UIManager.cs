@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using SlotGame.Gameplay;
 using SlotGame.Systems;
@@ -92,7 +93,16 @@ namespace SlotGame.UI
 
         private static void Bind(Button button, UnityAction action)
         {
-            if (button != null) button.onClick.AddListener(action);
+            if (button == null) return;
+            button.onClick.AddListener(action);
+            // A clicked button stays "selected" in the EventSystem, and Unity's Submit input (Space/Enter) would then
+            // click it again on top of our keyboard shortcuts. Clearing the selection removes that duplicate trigger.
+            button.onClick.AddListener(ClearSelection);
+        }
+
+        private static void ClearSelection()
+        {
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         }
 
         // ---- Readouts -------------------------------------------------------------------------------------------
@@ -133,8 +143,8 @@ namespace SlotGame.UI
             SetInteractable(betDownButton, !locked && !autoActive);
             SetInteractable(maxBetButton, !locked && !autoActive);
             SetInteractable(autoCountButton, !locked && !autoActive);
-            SetInteractable(paytableButton, !locked);
-            SetInteractable(resetButton, !locked);
+            SetInteractable(paytableButton, !locked && !autoActive);
+            SetInteractable(resetButton, !locked && !autoActive);
             SetInteractable(autoButton, !locked || autoActive);
         }
 

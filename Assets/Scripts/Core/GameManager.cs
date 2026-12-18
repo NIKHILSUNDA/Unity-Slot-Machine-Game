@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using UnityEngine;
 using SlotGame.Gameplay;
@@ -7,12 +6,10 @@ using SlotGame.UI;
 
 namespace SlotGame.Core
 {
-    public enum GameState { Idle, Spinning, Resolving }
-
     /// <summary>
-    /// Top-level flow controller: wires the UI, balance, payout, audio and machine together.
-    /// Flow of one spin: validate -> deduct bet -> machine spins (outcome pre-decided by SlotRNG) ->
-    /// evaluate -> pay out -> celebrate -> back to Idle.
+    /// Top-level flow controller: wires UI, audio and the machine to the rules in <see cref="SpinSession"/>.
+    /// Flow of one spin: validate + deduct bet -> machine spins (outcome pre-decided by SlotRNG) ->
+    /// evaluate + pay out -> celebrate -> back to Idle.
     /// </summary>
     public sealed class GameManager : MonoBehaviour, IAutoSpinHost
     {
@@ -22,44 +19,47 @@ namespace SlotGame.Core
         [SerializeField] private AutoSpinController autoSpin;
         [SerializeField] private KeyboardShortcuts shortcuts;
 
-        private PlayerBalance balance;
+        private SpinSession session;
         private PayoutManager payoutManager;
-        private int betIndex;
         private int autoCountIndex;
+        private bool wired;
 
-        public GameState State { get; private set; } = GameState.Idle;
-        public bool IsIdle => State == GameState.Idle;
-        public int CurrentBet => config.BetOptions[betIndex];
-
+        public SessionState State => session != null ? session.State : SessionState.Idle;
+        public bool IsIdle => State == SessionState.Idle;
+        public int CurrentBet => session.CurrentBet;
+        private bool AutoActive => autoSpin != null && autoSpin.IsActive;
         private AudioManager Audio => AudioManager.Instance;
 
         private void Awake()
         {
-            if (config == null || machine == null || ui == null)
+            if (config == null || machine == null || ui == null || config.BetOptions == null || config.BetOptions.Length == 0)
             {
-                Debug.LogError("GameManager is missing references (config, machine or ui).", this);
-                enabled = false;
-                return;
-            }
-            if (config.BetOptions == null || config.BetOptions.Length == 0)
-            {
-                Debug.LogError("GameConfig needs at least one bet option.", config);
+                Debug.LogError("GameManager is missing references (config with bet options, machine or ui).", this);
                 enabled = false;
                 return;
             }
 
-            balance = new PlayerBalance(config.StartingBalance);
             payoutManager = new PayoutManager(config.WildMultiplier);
-            betIndex = 0;
+            session = new SpinSession(new PlayerBalance(config.StartingBalance), payoutManager, config.BetOptions);
+
+            // Design guard: the all-Wild jackpot must out-pay every other line.
+            if (machine.Symbols != null)
+            {
+                int best = RtpCalculator.HighestNonJackpotMultiplier(machine.Symbols, payoutManager, machine.ReelCount);
+                foreach (var s in machine.Symbols)
+                    if (s != null && s.IsWild && s.PayoutMultiplier <= best)
+                        Debug.LogWarning($"Jackpot (x{s.PayoutMultiplier}) does not exceed the best non-jackpot line (x{best}).", this);
+            }
         }
 
         private void OnEnable()
         {
-            if (!isActiveAndEnabled || balance == null) return;
-            balance.Changed += OnBalanceChanged;
+            if (session == null || wired) return;
+            wired = true;
+            session.Balance.Changed += OnBalanceChanged;
             machine.ReelStopped += OnReelStopped;
             machine.SpinCompleted += OnSpinCompleted;
-            ui.SpinClicked += HandleSpinClicked;
+            ui.SpinClicked += HandleSpinInput;
             ui.BetIncreaseClicked += IncreaseBet;
             ui.BetDecreaseClicked += DecreaseBet;
             ui.MaxBetClicked += SetMaxBet;
@@ -68,21 +68,22 @@ namespace SlotGame.Core
             ui.MuteClicked += ToggleMute;
             ui.PaytableRequested += OpenPaytable;
             ui.ResetConfirmed += ResetGame;
-            if (autoSpin != null) autoSpin.StateChanged += RefreshAutoSpinUi;
+            if (autoSpin != null) autoSpin.StateChanged += RefreshControls;
             if (shortcuts != null)
             {
-                shortcuts.Spin += HandleSpinClicked; shortcuts.BetUp += IncreaseBet; shortcuts.BetDown += DecreaseBet;
-                shortcuts.ToggleMute += ToggleMute; shortcuts.TogglePaytable += OpenPaytable; shortcuts.Cancel += ui.CloseModals;
+                shortcuts.Spin += HandleSpinInput; shortcuts.BetUp += IncreaseBet; shortcuts.BetDown += DecreaseBet;
+                shortcuts.ToggleMute += ToggleMute; shortcuts.TogglePaytable += TogglePaytable; shortcuts.Cancel += ui.CloseModals;
             }
         }
 
         private void OnDisable()
         {
-            if (balance == null) return;
-            balance.Changed -= OnBalanceChanged;
+            if (!wired) return;
+            wired = false;
+            session.Balance.Changed -= OnBalanceChanged;
             machine.ReelStopped -= OnReelStopped;
             machine.SpinCompleted -= OnSpinCompleted;
-            ui.SpinClicked -= HandleSpinClicked;
+            ui.SpinClicked -= HandleSpinInput;
             ui.BetIncreaseClicked -= IncreaseBet;
             ui.BetDecreaseClicked -= DecreaseBet;
             ui.MaxBetClicked -= SetMaxBet;
@@ -91,62 +92,65 @@ namespace SlotGame.Core
             ui.MuteClicked -= ToggleMute;
             ui.PaytableRequested -= OpenPaytable;
             ui.ResetConfirmed -= ResetGame;
-            if (autoSpin != null) autoSpin.StateChanged -= RefreshAutoSpinUi;
+            if (autoSpin != null) autoSpin.StateChanged -= RefreshControls;
             if (shortcuts != null)
             {
-                shortcuts.Spin -= HandleSpinClicked; shortcuts.BetUp -= IncreaseBet; shortcuts.BetDown -= DecreaseBet;
-                shortcuts.ToggleMute -= ToggleMute; shortcuts.TogglePaytable -= OpenPaytable; shortcuts.Cancel -= ui.CloseModals;
+                shortcuts.Spin -= HandleSpinInput; shortcuts.BetUp -= IncreaseBet; shortcuts.BetDown -= DecreaseBet;
+                shortcuts.ToggleMute -= ToggleMute; shortcuts.TogglePaytable -= TogglePaytable; shortcuts.Cancel -= ui.CloseModals;
             }
         }
 
         private void Start()
         {
-            ui.SetBalance(balance.Current, false);
+            ui.SetBalance(session.Balance.Current, false);
             ui.SetBet(CurrentBet);
             ui.SetWin(0, false);
             ui.SetMuted(Audio != null && Audio.IsMuted);
-            RefreshAutoSpinUi();
-            ui.SetControlsLocked(false, false);
+            RefreshControls();
         }
 
         // ---- Spin flow ------------------------------------------------------------------------------------------
 
-        private void HandleSpinClicked()
+        /// <summary>Manual spin input (button, lever, keyboard). Ignored while auto-spinning.</summary>
+        private void HandleSpinInput()
         {
-            if (autoSpin != null && autoSpin.IsActive) return; // manual input is ignored while auto-spinning
+            if (AutoActive) return;
             RequestSpin();
         }
 
-        /// <summary>Validates and starts a spin. Returns false if the spin was refused.</summary>
+        /// <summary>Validates and starts a spin. Returns false if it was refused for any reason.</summary>
         public bool RequestSpin()
         {
-            if (State != GameState.Idle || machine.IsSpinning) return false; // prevents overlapping spins
-            if (ui.IsModalOpen) return false; // popups block play
+            if (session == null || ui.IsModalOpen || machine.IsSpinning) return false;
 
-            if (!balance.TrySpend(CurrentBet))
+            switch (session.TryStartSpin())
             {
-                ui.ShowMessage(balance.Current < config.BetOptions[0]
-                    ? "Not enough credits!"
-                    : "Not enough balance for this bet - lower your bet.");
-                if (Audio != null) Audio.PlayError();
-                if (balance.Current < config.BetOptions[0]) ui.ShowOutOfCredits();
-                return false;
+                case SpinStartResult.Busy:
+                    return false; // duplicate input while a spin/win presentation is running
+
+                case SpinStartResult.InsufficientFunds:
+                    if (autoSpin != null) autoSpin.Stop();
+                    if (Audio != null) Audio.PlayError();
+                    if (session.IsOutOfCredits) { ui.ShowMessage("Not enough credits!"); ui.ShowOutOfCredits(); }
+                    else
+                    {
+                        ui.ShowMessage("Not enough balance for this bet - lower your bet.");
+                        if (session.LowerBetToAffordable()) ui.SetBet(CurrentBet);
+                    }
+                    return false;
             }
 
-            State = GameState.Spinning;
             ui.HideWin();
             ui.SetWin(0, false);
-            ui.SetControlsLocked(true, autoSpin != null && autoSpin.IsActive);
+            RefreshControls();
             ui.PlayLeverPull();
             if (Audio != null) { Audio.PlayLever(); Audio.StartSpinLoop(); }
 
             if (!machine.TrySpin())
             {
-                // Should never happen (guarded above), but never leave the player's bet hanging.
-                balance.Credit(CurrentBet);
-                State = GameState.Idle;
-                ui.SetControlsLocked(false, false);
+                session.AbortSpin(); // refund: never leave the player's bet hanging
                 if (Audio != null) Audio.StopSpinLoop();
+                RefreshControls();
                 return false;
             }
             return true;
@@ -159,27 +163,22 @@ namespace SlotGame.Core
 
         private void OnSpinCompleted(SpinOutcome outcome)
         {
-            State = GameState.Resolving;
             if (Audio != null) Audio.StopSpinLoop();
-            StartCoroutine(ResolveRoutine(outcome));
+            int payout = session.CompleteSpin(outcome.Result, out int multiplier); // Spinning -> Resolving, credits winnings
+            if (session.State != SessionState.Resolving) return; // not expecting a result (e.g. reset mid-spin)
+            StartCoroutine(ResolveRoutine(outcome, payout, multiplier));
         }
 
-        private IEnumerator ResolveRoutine(SpinOutcome outcome)
+        private IEnumerator ResolveRoutine(SpinOutcome outcome, int payout, int multiplier)
         {
-            int bet = CurrentBet;
-            int multiplier = payoutManager.CalculateMultiplier(outcome.Result);
-            int payout = payoutManager.CalculatePayout(bet, outcome.Result);
-
             float presentationTime;
             if (payout > 0)
             {
-                balance.Credit(payout);
                 bool big = multiplier >= config.BigWinMultiplier;
                 machine.SetWinHighlight(true);
                 ui.SetWin(payout, true);
                 presentationTime = big ? 3.2f : 1.6f;
-                string detail = BuildWinDetail(outcome.Result, multiplier);
-                ui.ShowWin(payout, big ? WinTier.Big : WinTier.Small, detail, presentationTime);
+                ui.ShowWin(payout, big ? WinTier.Big : WinTier.Small, BuildWinDetail(outcome.Result, multiplier), presentationTime);
                 if (Audio != null) Audio.PlayWin(big);
             }
             else
@@ -191,81 +190,71 @@ namespace SlotGame.Core
 
             yield return new WaitForSeconds(presentationTime);
 
-            State = GameState.Idle;
-            ui.SetControlsLocked(false, autoSpin != null && autoSpin.IsActive);
+            session.FinishResolve();
 
-            // Game over check: cannot afford even the smallest bet.
-            if (balance.Current < config.BetOptions[0])
+            if (session.IsOutOfCredits)
             {
                 if (autoSpin != null) autoSpin.Stop();
                 ui.ShowOutOfCredits();
             }
-            else if (balance.Current < CurrentBet)
+            else if (session.LowerBetToAffordable())
             {
-                // Step the bet down to the highest affordable value so the player is never stuck.
-                while (betIndex > 0 && balance.Current < config.BetOptions[betIndex]) betIndex--;
                 ui.SetBet(CurrentBet);
                 ui.ShowMessage("Bet lowered to match your balance.");
             }
+            RefreshControls();
         }
 
         private static string BuildWinDetail(LineResult result, int multiplier)
         {
             string name = result.WinningSymbol != null ? result.WinningSymbol.DisplayName.ToUpperInvariant() : "WIN";
             string wilds = result.WildCount > 0 && !result.IsAllWild ? $"  +  {result.WildCount} WILD" : string.Empty;
-            return $"3 x {name}{wilds}  =  x{multiplier} BET";
+            string title = result.IsAllWild ? "JACKPOT  3 x WILD" : $"3 x {name}{wilds}";
+            return $"{title}  =  x{multiplier} BET";
         }
 
         // ---- Betting --------------------------------------------------------------------------------------------
 
-        private void IncreaseBet() => ChangeBet(betIndex + 1);
-        private void DecreaseBet() => ChangeBet(betIndex - 1);
+        private bool CanChangeSettings => session.State == SessionState.Idle && !AutoActive && !ui.IsModalOpen;
 
-        private void SetMaxBet()
-        {
-            // Highest bet the player can currently afford.
-            int index = config.BetOptions.Length - 1;
-            while (index > 0 && balance.Current < config.BetOptions[index]) index--;
-            ChangeBet(index);
-        }
+        private void IncreaseBet() => ChangeBet(session.BetIndex + 1);
+        private void DecreaseBet() => ChangeBet(session.BetIndex - 1);
+        private void SetMaxBet() => ChangeBet(session.HighestAffordableIndex());
 
         private void ChangeBet(int newIndex)
         {
-            if (State != GameState.Idle || (autoSpin != null && autoSpin.IsActive)) return;
-            newIndex = Mathf.Clamp(newIndex, 0, config.BetOptions.Length - 1);
-            if (newIndex == betIndex) return;
-            betIndex = newIndex;
-            ui.SetBet(CurrentBet);
+            if (!CanChangeSettings) return;
+            if (session.TrySetBetIndex(newIndex)) ui.SetBet(CurrentBet);
         }
 
         private void OnBalanceChanged(int newBalance)
         {
             // Bet deductions update instantly; wins count up smoothly.
-            ui.SetBalance(newBalance, animate: State == GameState.Resolving);
+            ui.SetBalance(newBalance, animate: session.State == SessionState.Resolving);
         }
 
-        // ---- Bonus / utility features ---------------------------------------------------------------------------
+        // ---- Auto-spin, paytable, sound, reset --------------------------------------------------------------------
 
         private void ToggleAutoSpin()
         {
             if (autoSpin == null) return;
-            if (autoSpin.IsActive) { autoSpin.Stop(); return; }
-            if (State != GameState.Idle) return;
+            if (AutoActive) { autoSpin.Stop(); return; }
+            if (!CanChangeSettings) return;
             autoSpin.Begin(this, config.AutoSpinOptions[autoCountIndex]);
         }
 
         private void CycleAutoCount()
         {
-            if (autoSpin != null && autoSpin.IsActive) return;
+            if (!CanChangeSettings) return;
             autoCountIndex = (autoCountIndex + 1) % config.AutoSpinOptions.Length;
-            RefreshAutoSpinUi();
+            RefreshControls();
         }
 
-        private void RefreshAutoSpinUi()
+        private void RefreshControls()
         {
-            bool active = autoSpin != null && autoSpin.IsActive;
-            ui.SetAutoSpinState(active, autoSpin != null ? autoSpin.Remaining : 0, config.AutoSpinOptions[autoCountIndex]);
-            ui.SetControlsLocked(State != GameState.Idle, active);
+            if (session == null) return;
+            ui.SetAutoSpinState(AutoActive, autoSpin != null ? autoSpin.Remaining : 0, config.AutoSpinOptions[autoCountIndex]);
+            ui.SetControlsLocked(session.State != SessionState.Idle, AutoActive);
         }
 
         private void ToggleMute()
@@ -275,30 +264,33 @@ namespace SlotGame.Core
             ui.SetMuted(Audio.IsMuted);
         }
 
+        // The paytable can only be opened between rounds and never during auto-spin (it would stall the run).
         private void OpenPaytable()
         {
-            if (State != GameState.Idle) return;
+            if (!CanChangeSettings) return;
             ui.ShowPaytable(machine.Symbols, CurrentBet, config.WildMultiplier);
         }
 
-        /// <summary>Restores the starting balance and bet. Safe to call at any time.</summary>
+        private void TogglePaytable()
+        {
+            if (ui.IsPaytableOpen) ui.CloseModals();
+            else OpenPaytable();
+        }
+
+        /// <summary>Restores the starting balance and bet. Only acts between rounds.</summary>
         public void ResetGame()
         {
+            if (session.State == SessionState.Spinning) return; // reels are moving; ignore
             if (autoSpin != null) autoSpin.Stop();
-            StopAllCoroutines();                      // cancels any in-flight win presentation
-            if (autoSpin != null) autoSpin.Stop();    // StopAllCoroutines is per-behaviour; auto-spin has its own
+            StopAllCoroutines();                  // cancels an in-flight win presentation on this behaviour
             machine.SetWinHighlight(false);
-
-            betIndex = 0;
-            State = machine.IsSpinning ? GameState.Spinning : GameState.Idle;
-            balance.Reset();
-            ui.SetBalance(balance.Current, false);
+            session.Reset();
+            ui.SetBalance(session.Balance.Current, false);
             ui.SetBet(CurrentBet);
             ui.SetWin(0, false);
             ui.HideWin();
             ui.ShowMessage("Game reset - good luck!");
-            RefreshAutoSpinUi();
-            if (State == GameState.Idle) ui.SetControlsLocked(false, false);
+            RefreshControls();
         }
     }
 }

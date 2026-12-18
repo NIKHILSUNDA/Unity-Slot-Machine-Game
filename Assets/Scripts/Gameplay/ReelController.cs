@@ -22,13 +22,17 @@ namespace SlotGame.Gameplay
         [Header("Layout")]
         [SerializeField] private RectTransform strip;          // parent of the symbol cells (centered in the mask)
         [SerializeField] private SlotSymbol cellPrefab;
-        [SerializeField, Min(1f)] private float symbolSpacing = 84f;
+        [Tooltip("Rendered size (px) of each symbol. The supplied art is 96px; it is drawn smaller so neighbouring symbols never overlap.")]
+        [SerializeField, Min(1f)] private float symbolSize = 78f;
+        [Tooltip("Empty pixels between two neighbouring symbols.")]
+        [SerializeField, Min(0f)] private float symbolGap = 8f;
 
         private const int CellCount = 7; // covers every virtual index that can be visible in a ~2.5-symbol window
 
         private SlotSymbol[] cells;
         private IReadOnlyList<SlotSymbolData> allSymbols;
-        private System.Random visualRandom;               // visual filler only; never used for outcomes
+        private SlotRNG fillerRng;                         // decorative filler only; separate instance AND separate random source from the outcome RNG
+        private float symbolSpacing;                       // distance between symbol centres = size + gap
         private GameConfig config;
 
         private readonly Dictionary<int, SlotSymbolData> pinned = new Dictionary<int, SlotSymbolData>();
@@ -51,10 +55,17 @@ namespace SlotGame.Gameplay
 
             allSymbols = symbols;
             config = gameConfig;
-            visualRandom = new System.Random(visualSeed);
+            // Filler uses the SAME weights as the real game, so the symbols that flash past mirror the true odds
+            // (rare symbols are rare while spinning too) without touching the outcome RNG.
+            fillerRng = new SlotRNG(symbols, new SystemRandomSource(visualSeed));
+            symbolSpacing = symbolSize + symbolGap;
 
             cells = new SlotSymbol[CellCount];
-            for (int i = 0; i < CellCount; i++) cells[i] = Instantiate(cellPrefab, strip);
+            for (int i = 0; i < CellCount; i++)
+            {
+                cells[i] = Instantiate(cellPrefab, strip);
+                cells[i].Rect.sizeDelta = new Vector2(symbolSize, symbolSize);
+            }
 
             // Start with a random but valid resting window.
             RestAt(0, RandomFiller(), RandomFiller(), RandomFiller());
@@ -167,7 +178,7 @@ namespace SlotGame.Gameplay
             while (true)
             {
                 t += Time.deltaTime * 7f;
-                float s = 1.12f + 0.1f * Mathf.Sin(t);
+                float s = 1.05f + 0.05f * Mathf.Sin(t); // max 1.10 x 78px < 86px pitch, so the pulse never overlaps neighbours
                 center.Rect.localScale = new Vector3(s, s, 1f);
                 yield return null;
             }
@@ -207,7 +218,7 @@ namespace SlotGame.Gameplay
             return filler;
         }
 
-        private SlotSymbolData RandomFiller() => allSymbols[visualRandom.Next(allSymbols.Count)];
+        private SlotSymbolData RandomFiller() => fillerRng.NextSymbol();
 
         private readonly List<int> staleKeys = new List<int>(16);
         private void PruneFillerCache(int firstVisibleIndex)

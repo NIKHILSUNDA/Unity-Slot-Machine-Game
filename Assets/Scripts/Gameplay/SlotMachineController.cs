@@ -57,10 +57,29 @@ namespace SlotGame.Gameplay
         public bool TrySpin()
         {
             if (IsSpinning || !enabled || rng == null) return false;
-            var target = rng.GenerateOutcome(reels.Length);   // 1. decide the result first
+            var target = TakeForcedOutcome() ?? rng.GenerateOutcome(reels.Length);   // 1. decide the result first
             spinRoutine = StartCoroutine(SpinRoutine(target));  // 2. then animate towards it
             return true;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private SlotSymbolData[] forcedOutcome;
+
+        /// <summary>QA hook (editor / development builds only): the next spin lands exactly on these symbols, one per reel.</summary>
+        public void ForceNextOutcome(params SlotSymbolData[] line)
+        {
+            forcedOutcome = line != null && line.Length == ReelCount ? line : null;
+        }
+
+        private SlotSymbolData[] TakeForcedOutcome()
+        {
+            var result = forcedOutcome;
+            forcedOutcome = null;
+            return result;
+        }
+#else
+        private static SlotSymbolData[] TakeForcedOutcome() => null; // stripped from release builds
+#endif
 
         public void SetWinHighlight(bool on)
         {

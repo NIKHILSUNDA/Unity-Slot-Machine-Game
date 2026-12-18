@@ -14,7 +14,8 @@ namespace SlotGame.UI
 #if ENABLE_LEGACY_INPUT_MANAGER
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)) Spin?.Invoke();
+            // Space and Enter map to the same action: raise it once per frame even if both are pressed together.
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Spin?.Invoke();
             if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.RightArrow)) BetUp?.Invoke();
             if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.LeftArrow)) BetDown?.Invoke();
             if (Input.GetKeyDown(KeyCode.M)) ToggleMute?.Invoke();
