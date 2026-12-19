@@ -1,0 +1,10 @@
+# Normalise line endings; keep binary assets and build output untouched.
+* text=auto
+*.png binary
+*.gif binary
+*.wav binary
+*.ttf binary
+*.wasm binary
+*.data binary
+*.br binary
+*.gz binary

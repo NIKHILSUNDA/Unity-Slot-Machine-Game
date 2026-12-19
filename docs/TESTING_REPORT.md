@@ -15,6 +15,9 @@ Total 125 passed, 0 failed. The 2,000-spin run also printed a sample hit rate/RT
 
 Defects this harness found and that were fixed: `SessionState` name clash with `UnityEditor.SessionState` (would have been a real compile error); the scene generator overwrote edited symbol settings (an earlier "fix" had not actually been applied).
 
+## Automated tests vs gameplay testing
+Everything above is automated (unit tests plus scripted scenarios). **No manual or real-Unity gameplay testing has been done.** The first real Unity compile and Play Mode run will happen in the GitHub Actions workflow and on your first open of the generated scene.
+
 ## What this does NOT prove
 - Real Unity compilation: the stand-ins may differ from the real API; first open in Unity may still report errors.
 - Rendering, layout, UI scaling, audio playback, animation smoothness, Input System behaviour (e.g. Submit key on a selected button), asset import, the WebGL build.

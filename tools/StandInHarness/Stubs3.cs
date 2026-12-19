@@ -152,7 +152,7 @@ namespace UnityEditor
     using UnityEngine;
     public class EditorBuildSettingsScene { public string path; public bool enabled; public EditorBuildSettingsScene(string p, bool e) { path = p; enabled = e; } }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes; }
-    public static class EditorUserBuildSettings { public static bool SwitchActiveBuildTarget(BuildTargetGroup g, BuildTarget t) => true; }
+    public static class EditorUserBuildSettings { public static BuildTarget activeBuildTarget = BuildTarget.WebGL; public static bool SwitchActiveBuildTarget(BuildTargetGroup g, BuildTarget t) => true; }
     public enum WebGLCompressionFormat { Gzip, Brotli, Disabled }
     public enum WebGLExceptionSupport { None, ExplicitlyThrownExceptionsOnly, FullWithoutStacktrace, FullWithStacktrace }
     public enum ManagedStrippingLevel { Disabled, Low, Medium, High }

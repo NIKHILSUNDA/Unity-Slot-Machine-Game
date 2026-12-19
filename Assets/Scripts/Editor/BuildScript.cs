@@ -16,6 +16,24 @@ namespace SlotGame.Editor
     {
         private const string DefaultOutput = "Build/WebGL";
 
+        /// <summary>
+        /// Batch entry point that only generates the scene, prefab and settings assets (so Unity also writes their .meta files).
+        /// Used by CI before the WebGL build:  -executeMethod SlotGame.Editor.BuildScript.GenerateProject
+        /// </summary>
+        public static void GenerateProject()
+        {
+            AssetDatabase.Refresh();
+            if (!File.Exists(SlotGameBuilder.ScenePath)) SlotGameBuilder.BuildAll();
+            else Debug.Log("[SlotGame] Main.unity already exists; skipping generation.");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            if (!File.Exists(SlotGameBuilder.ScenePath))
+            {
+                Debug.LogError("[SlotGame] Scene generation did not produce " + SlotGameBuilder.ScenePath);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+            }
+        }
+
         [MenuItem("Slot Game/Build WebGL")]
         public static void BuildWebGL()
         {
@@ -61,7 +79,10 @@ namespace SlotGame.Editor
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
             PlayerSettings.WebGL.dataCaching = true;
             PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.WebGL, ManagedStrippingLevel.Medium);
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+            // Switching target triggers a domain reload that would abort this method, so only do it when needed
+            // (CI passes -buildTarget WebGL, so it is already active there).
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
         }
 
         /// <summary>
