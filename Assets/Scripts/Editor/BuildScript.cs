@@ -19,7 +19,9 @@ namespace SlotGame.Editor
         [MenuItem("Slot Game/Build WebGL")]
         public static void BuildWebGL()
         {
-            if (!File.Exists(SlotGameBuilder.ScenePath)) SlotGameBuilder.BuildAll();
+            AssetDatabase.Refresh();
+            if (!File.Exists(SlotGameBuilder.ScenePath)) SlotGameBuilder.BuildAll(); // fresh clone / CI: generate the scene first
+            AssetDatabase.SaveAssets();
 
             string output = GetArg("-customBuildPath") ?? DefaultOutput;
             Directory.CreateDirectory(output);

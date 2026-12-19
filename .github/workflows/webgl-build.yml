@@ -1,6 +1,8 @@
-# Builds the WebGL player (and runs the EditMode tests) with GameCI, then publishes it to GitHub Pages.
-# Requires repository secrets UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (see https://game.ci/docs/github/activation).
-# NOTE: this workflow was written but has not been executed yet.
+# Builds the WebGL player with GameCI (Unity in Docker on GitHub's servers), so no local Unity install is needed.
+# It generates the scene, runs the EditMode tests, builds WebGL, commits the generated scene / .meta files /
+# Build/WebGL back to main, and publishes the build to GitHub Pages.
+# One-time setup: add the secrets UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (see docs/CI_SETUP.md).
+# NOTE: this workflow has not been executed yet.
 name: Build WebGL
 
 on:
@@ -8,15 +10,20 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
+    # Skip the commit made by this workflow itself.
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
           path: Library
-          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-WebGL-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-WebGL-
       - name: Run EditMode tests
         uses: game-ci/unity-test-runner@v4
@@ -26,7 +33,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           testMode: editmode
-      - name: Build WebGL
+      - name: Build WebGL (generates the scene first if it is missing)
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -35,11 +42,21 @@ jobs:
         with:
           targetPlatform: WebGL
           buildMethod: SlotGame.Editor.BuildScript.BuildWebGL
-      - name: Upload build
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: WebGL
           path: build/WebGL
+      - name: Commit generated scene, .meta files and WebGL build
+        if: github.ref == 'refs/heads/main'
+        run: |
+          sudo chown -R "$USER" .
+          rm -rf Build/WebGL && mkdir -p Build && cp -r build/WebGL Build/WebGL
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Assets ProjectSettings Packages Build/WebGL
+          git commit -m "CI: generated Unity scene, .meta files and WebGL build [skip ci]" || echo "Nothing to commit"
+          git push
       - name: Deploy to GitHub Pages
         if: github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4

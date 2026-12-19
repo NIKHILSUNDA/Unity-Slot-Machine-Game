@@ -3,7 +3,7 @@ using SlotGame.Gameplay;
 
 namespace SlotGame.Systems
 {
-    public enum SessionState { Idle, Spinning, Resolving }
+    public enum SessionPhase { Idle, Spinning, Resolving }
 
     public enum SpinStartResult { Started, Busy, InsufficientFunds }
 
@@ -19,7 +19,7 @@ namespace SlotGame.Systems
         private int betIndex;
 
         public PlayerBalance Balance { get; }
-        public SessionState State { get; private set; } = SessionState.Idle;
+        public SessionPhase State { get; private set; } = SessionPhase.Idle;
         public int CurrentBet => betOptions[betIndex];
         public int SmallestBet => betOptions[0];
         public int BetIndex => betIndex;
@@ -36,9 +36,9 @@ namespace SlotGame.Systems
         /// <summary>Idle -> Spinning, deducting the bet. Refused (nothing changes) when busy or the balance is too low.</summary>
         public SpinStartResult TryStartSpin()
         {
-            if (State != SessionState.Idle) return SpinStartResult.Busy;
+            if (State != SessionPhase.Idle) return SpinStartResult.Busy;
             if (!Balance.TrySpend(CurrentBet)) return SpinStartResult.InsufficientFunds;
-            State = SessionState.Spinning;
+            State = SessionPhase.Spinning;
             return SpinStartResult.Started;
         }
 
@@ -46,8 +46,8 @@ namespace SlotGame.Systems
         public int CompleteSpin(LineResult result, out int multiplier)
         {
             multiplier = 0;
-            if (State != SessionState.Spinning) return 0;
-            State = SessionState.Resolving;
+            if (State != SessionPhase.Spinning) return 0;
+            State = SessionPhase.Resolving;
             multiplier = payoutManager.CalculateMultiplier(result);
             int payout = payoutManager.CalculatePayout(CurrentBet, result);
             if (payout > 0) Balance.Credit(payout);
@@ -57,21 +57,21 @@ namespace SlotGame.Systems
         /// <summary>Resolving -> Idle once the win presentation is over.</summary>
         public void FinishResolve()
         {
-            if (State == SessionState.Resolving) State = SessionState.Idle;
+            if (State == SessionPhase.Resolving) State = SessionPhase.Idle;
         }
 
         /// <summary>Spinning -> Idle with a refund; used if the visual machine refuses to start after the bet was taken.</summary>
         public void AbortSpin()
         {
-            if (State != SessionState.Spinning) return;
+            if (State != SessionPhase.Spinning) return;
             Balance.Credit(CurrentBet);
-            State = SessionState.Idle;
+            State = SessionPhase.Idle;
         }
 
         /// <summary>Changes the bet; only allowed while Idle. Returns true if the bet index changed.</summary>
         public bool TrySetBetIndex(int index)
         {
-            if (State != SessionState.Idle) return false;
+            if (State != SessionPhase.Idle) return false;
             index = Math.Max(0, Math.Min(betOptions.Length - 1, index));
             if (index == betIndex) return false;
             betIndex = index;
@@ -101,7 +101,7 @@ namespace SlotGame.Systems
         {
             Balance.Reset();
             betIndex = 0;
-            State = SessionState.Idle;
+            State = SessionPhase.Idle;
         }
     }
 }

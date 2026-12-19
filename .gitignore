@@ -38,3 +38,6 @@ crashlytics-build.properties
 .DS_Store
 Thumbs.db
 # Keep the WebGL build folder tracked but ignore stray artifacts elsewhere
+# harness build output
+/tools/**/bin/
+/tools/**/obj/

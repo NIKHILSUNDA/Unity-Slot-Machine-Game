@@ -214,7 +214,7 @@ namespace SlotGame.Tests
             var session = NewSession(5);
             Assert.AreEqual((int)SpinStartResult.InsufficientFunds, (int)session.TryStartSpin());
             Assert.AreEqual(5, session.Balance.Current);
-            Assert.AreEqual((int)SessionState.Idle, (int)session.State);
+            Assert.AreEqual((int)SessionPhase.Idle, (int)session.State);
             Assert.IsTrue(session.IsOutOfCredits);
         }
 
@@ -242,7 +242,7 @@ namespace SlotGame.Tests
             var session = NewSession();
             session.TryStartSpin(); session.AbortSpin();
             Assert.AreEqual(1000, session.Balance.Current);
-            Assert.AreEqual((int)SessionState.Idle, (int)session.State);
+            Assert.AreEqual((int)SessionPhase.Idle, (int)session.State);
         }
 
         [Test] public void Session_BetChangesOnlyWhenIdle_AndClamp()
@@ -270,7 +270,7 @@ namespace SlotGame.Tests
             session.TrySetBetIndex(2); session.TryStartSpin();
             session.Reset();
             Assert.AreEqual(1000, session.Balance.Current); Assert.AreEqual(10, session.CurrentBet);
-            Assert.AreEqual((int)SessionState.Idle, (int)session.State);
+            Assert.AreEqual((int)SessionPhase.Idle, (int)session.State);
         }
     }
 }

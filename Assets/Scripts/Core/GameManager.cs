@@ -24,8 +24,8 @@ namespace SlotGame.Core
         private int autoCountIndex;
         private bool wired;
 
-        public SessionState State => session != null ? session.State : SessionState.Idle;
-        public bool IsIdle => State == SessionState.Idle;
+        public SessionPhase State => session != null ? session.State : SessionPhase.Idle;
+        public bool IsIdle => State == SessionPhase.Idle;
         public int CurrentBet => session.CurrentBet;
         private bool AutoActive => autoSpin != null && autoSpin.IsActive;
         private AudioManager Audio => AudioManager.Instance;
@@ -165,7 +165,7 @@ namespace SlotGame.Core
         {
             if (Audio != null) Audio.StopSpinLoop();
             int payout = session.CompleteSpin(outcome.Result, out int multiplier); // Spinning -> Resolving, credits winnings
-            if (session.State != SessionState.Resolving) return; // not expecting a result (e.g. reset mid-spin)
+            if (session.State != SessionPhase.Resolving) return; // not expecting a result (e.g. reset mid-spin)
             StartCoroutine(ResolveRoutine(outcome, payout, multiplier));
         }
 
@@ -215,7 +215,7 @@ namespace SlotGame.Core
 
         // ---- Betting --------------------------------------------------------------------------------------------
 
-        private bool CanChangeSettings => session.State == SessionState.Idle && !AutoActive && !ui.IsModalOpen;
+        private bool CanChangeSettings => session.State == SessionPhase.Idle && !AutoActive && !ui.IsModalOpen;
 
         private void IncreaseBet() => ChangeBet(session.BetIndex + 1);
         private void DecreaseBet() => ChangeBet(session.BetIndex - 1);
@@ -230,7 +230,7 @@ namespace SlotGame.Core
         private void OnBalanceChanged(int newBalance)
         {
             // Bet deductions update instantly; wins count up smoothly.
-            ui.SetBalance(newBalance, animate: session.State == SessionState.Resolving);
+            ui.SetBalance(newBalance, animate: session.State == SessionPhase.Resolving);
         }
 
         // ---- Auto-spin, paytable, sound, reset --------------------------------------------------------------------
@@ -254,7 +254,7 @@ namespace SlotGame.Core
         {
             if (session == null) return;
             ui.SetAutoSpinState(AutoActive, autoSpin != null ? autoSpin.Remaining : 0, config.AutoSpinOptions[autoCountIndex]);
-            ui.SetControlsLocked(session.State != SessionState.Idle, AutoActive);
+            ui.SetControlsLocked(session.State != SessionPhase.Idle, AutoActive);
         }
 
         private void ToggleMute()
@@ -280,7 +280,7 @@ namespace SlotGame.Core
         /// <summary>Restores the starting balance and bet. Only acts between rounds.</summary>
         public void ResetGame()
         {
-            if (session.State == SessionState.Spinning) return; // reels are moving; ignore
+            if (session.State == SessionPhase.Spinning) return; // reels are moving; ignore
             if (autoSpin != null) autoSpin.Stop();
             StopAllCoroutines();                  // cancels an in-flight win presentation on this behaviour
             machine.SetWinHighlight(false);

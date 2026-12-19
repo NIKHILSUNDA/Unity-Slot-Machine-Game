@@ -1,0 +1,14 @@
+# One-time helper: produces a Unity license request file (.alf) for a free Personal licence. See docs/CI_SETUP.md.
+name: Acquire Unity activation file
+on: workflow_dispatch
+jobs:
+  activation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: activation
+        uses: game-ci/unity-request-activation-file@v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.activation.outputs.filePath }}
+          path: ${{ steps.activation.outputs.filePath }}

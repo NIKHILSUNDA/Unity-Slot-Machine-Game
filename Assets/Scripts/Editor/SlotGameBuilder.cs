@@ -99,9 +99,14 @@ namespace SlotGame.Editor
             for (int i = 0; i < defs.Length; i++)
             {
                 var d = defs[i];
-                var symbol = LoadOrCreate<SlotSymbolData>($"{SettingsRoot}Symbols/Symbol_{d.name}.asset");
-                symbol.Configure(d.name, Art($"Symbols/{d.file}.png"), d.weight, d.payout, d.wild);
-                EditorUtility.SetDirty(symbol);
+                string path = $"{SettingsRoot}Symbols/Symbol_{d.name}.asset";
+                bool existed = AssetDatabase.LoadAssetAtPath<SlotSymbolData>(path) != null;
+                var symbol = LoadOrCreate<SlotSymbolData>(path);
+                if (!existed || overwriteExisting) // never clobber values a designer has tuned
+                {
+                    symbol.Configure(d.name, Art($"Symbols/{d.file}.png"), d.weight, d.payout, d.wild);
+                    EditorUtility.SetDirty(symbol);
+                }
                 result[i] = symbol;
             }
             return result;

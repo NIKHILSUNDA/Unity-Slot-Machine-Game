@@ -2,7 +2,7 @@
 
 A 3-reel 2D slot machine for the Underpin Technology Unity assignment, built on the supplied cabinet, symbol, button and popup art.
 
-> **Current status (please read).** The game code, scene generator and unit tests are written. The pure game rules are tested (27 tests executed, see below), but the Unity-side code **has not been opened in the Unity Editor yet**: it is uncompiled and un-played. There is **no WebGL build in `Build/WebGL/` yet** and **no committed scene or `.meta` files yet**. Section 7 and 8 list the exact steps that produce them.
+> **Current status (please read).** All scripts compile and 125 checks pass in a stand-in harness (`tools/StandInHarness`), which runs the unit tests, the scene generator and full gameplay flows against hand-written stand-ins for the Unity API. **That is not Unity.** The project has never been opened in the Unity Editor, so real Unity compilation, Play Mode behaviour and rendering are unverified. There is **no WebGL build in `Build/WebGL/`, no committed scene and no `.meta` files yet**; they can be produced without a local Unity install through the included GitHub Actions workflow (`docs/CI_SETUP.md`) or locally (sections 7 and 8).
 
 ## 1. Overview
 Pull the lever (or press SPIN). Three reels accelerate, cruise, then stop one after another with a small bounce. Matching symbols on the payline win `bet x multiplier`.
@@ -45,9 +45,9 @@ Theoretical figures from exact enumeration of all 125 combinations (`RtpCalculat
 ## 6. Folder structure
 ```
 Assets/ Scripts/{Core,Gameplay,UI,Systems,Editor}  Prefabs  Scenes  Animations  UI (buttons, popup)  Sounds  Art  Fonts  Settings  Tests/EditMode
-Build/WebGL   docs/   .github/workflows/
+Build/WebGL   docs/ (CI setup, testing report, design reference)   tools/StandInHarness   .github/workflows/
 ```
-`Animations/` and `Materials/` are intentionally empty: all motion is code-driven, so there are no animation clips. `Prefabs/`, `Scenes/` and `Settings/` are filled when the scene is generated.
+`Animations/` is required by the brief but intentionally holds only a `.gitkeep`: all motion is code-driven, so there are no animation clips. `Prefabs/`, `Scenes/` and `Settings/` are filled when the scene is generated.
 
 ## 7. Open the project (Windows)
 1. Install **Unity Hub** and **Unity 2022.3 LTS** (project file: 2022.3.62f1) with the **WebGL Build Support** module.
@@ -63,7 +63,7 @@ In Unity: **Slot Game > Build WebGL**, or from PowerShell:
 ```
 & "C:\Program Files\Unity\Hub\Editor\2022.3.62f1\Editor\Unity.exe" -batchmode -quit -projectPath . -buildTarget WebGL -executeMethod SlotGame.Editor.BuildScript.BuildWebGL -logFile build.log
 ```
-Output: `Build/WebGL/` (`index.html`, `Build/*.loader.js`, `.data`, `.framework.js`, `.wasm`). Test it locally from `Build\WebGL`: `py -m http.server 8000`, open http://localhost:8000. A GitHub Actions workflow (`.github/workflows/webgl-build.yml`, branch `main`) can build and publish to GitHub Pages after adding Unity license secrets; it has not been run.
+Output: `Build/WebGL/` (`index.html`, `Build/*.loader.js`, `.data`, `.framework.js`, `.wasm`). **No Unity install?** Use the GitHub Actions route in `docs/CI_SETUP.md`; it generates the scene, builds WebGL and commits the results. Test it locally from `Build\WebGL`: `py -m http.server 8000`, open http://localhost:8000. A GitHub Actions workflow (`.github/workflows/webgl-build.yml`, branch `main`) can build and publish to GitHub Pages after adding Unity license secrets; it has not been run.
 
 ## 9. Bonus features
 Wild symbol (original art; none was supplied), Wild win multiplier, auto-spin, paytable, reset, mute, small and big win celebrations, lever interaction, keyboard shortcuts.
@@ -79,3 +79,5 @@ Cabinet, lever, reels, symbols, HUD panel, buttons and popup are the supplied as
 - Single payline, 4 supplied symbols plus Wild. Portrait screens are letterboxed.
 - Keyboard shortcuts need the legacy Input Manager (default in 2022.3).
 - Layout was checked only with a 2D mock-up, not a real screenshot.
+- The GitHub Actions workflow has not been run; the first run may need small fixes.
+- Git commits use a placeholder author email; set yours with `git config user.email` before pushing (or rewrite authors).
